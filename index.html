@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>J.A.R.V.I.S. — Mark X Conversational AI</title>
+  <title>J.A.R.V.I.S. — Mark XI Web & Voice OS</title>
   <style>
     :root {
       --bg: #030812;
@@ -465,7 +465,7 @@
   <header>
     <div class="brand">
       <div class="status-dot"></div>
-      <span>J.A.R.V.I.S. // MARK X</span>
+      <span>J.A.R.V.I.S. // MARK XI</span>
     </div>
 
     <div class="controls-bar">
@@ -500,7 +500,7 @@
       </div>
 
       <div class="tip-box">
-        💡 <b>Maslahat:</b> Tepadan <b>Suhbat rejimi</b>ni yoqsangiz, JARVIS savol berganda mikrofon avtomatik yonadi — shunchaki <b>"Ha"</b> yoki <b>"Yo'q"</b> deb javob bering.
+        💡 <b>Sayt ochish:</b> Istalgan saytni ayting (masalan: <i>"kun.uz och"</i>, <i>"uzum.uz ga kir"</i>, <i>"vercel och"</i>) — JARVIS darhol ichiga kiradi.
       </div>
 
       <div class="panel-title">
@@ -511,9 +511,9 @@
         <button class="cmd-chip" onclick="handleCommand('VS Code och')">💻 VS Code</button>
         <button class="cmd-chip" onclick="handleCommand('YouTube och')">▶️ YouTube</button>
         <button class="cmd-chip" onclick="handleCommand('GitHub och')">🐙 GitHub</button>
+        <button class="cmd-chip" onclick="handleCommand('Google och')">🌐 Google</button>
+        <button class="cmd-chip" onclick="handleCommand('Vercel och')">▲ Vercel</button>
         <button class="cmd-chip" onclick="handleCommand('Kalkulyator och')">🧮 Kalkulyator</button>
-        <button class="cmd-chip" onclick="handleCommand('Sozlamalar och')">⚙️ Sozlamalar</button>
-        <button class="cmd-chip" onclick="handleCommand('Instagram och')">📸 Instagram</button>
         <button class="cmd-chip" onclick="handleCommand('ChatGPT och')">🤖 ChatGPT</button>
       </div>
     </section>
@@ -533,7 +533,7 @@
       <div class="input-row">
         <button class="btn-mic" id="micBtn" onclick="toggleVoice()">🎤 Gapirish</button>
         <button class="btn-mute" onclick="stopSpeaking()" title="Ovozini o'chirish">🔇 Jim</button>
-        <input type="text" id="cmdInput" placeholder="Suhbatlashing yoki buyruq bering..." onkeydown="if(event.key==='Enter') sendText()" />
+        <input type="text" id="cmdInput" placeholder="Sayt nomi (kun.uz, uzum.uz) yoki buyruq yozing..." onkeydown="if(event.key==='Enter') sendText()" />
         <button onclick="sendText()">Yuborish</button>
       </div>
     </section>
@@ -560,9 +560,8 @@
     let isSpeaking = false;
     let autoChatMode = false;
 
-    // Conversational Memory & Pending Confirmation State
-    let pendingAction = null; // e.g. { type: 'google_search', query: '...' } or { type: 'open_url', url: '...', replyUz: '...', replyEn: '...' }
-    let conversationTopic = null; // e.g. 'how_are_you', 'coding', 'bored'
+    let pendingAction = null;
+    let conversationTopic = null;
 
     const chatBox = document.getElementById('chatBox');
     const cmdInput = document.getElementById('cmdInput');
@@ -686,6 +685,8 @@
 
       const cleanText = text
         .replace(/[\u{1F600}-\u{1F6FF}|\u{2600}-\u{26FF}|\u{2700}-\u{27BF}|\u{1F900}-\u{1F9FF}|\u{1F1E0}-\u{1F1FF}]/gu, '')
+        .replace(/https?:\/\//gi, '')
+        .replace(/www\./gi, '')
         .replace(/[*#_~`']/g, '')
         .replace(/Google/gi, 'Gugl')
         .replace(/YouTube/gi, 'Yutub')
@@ -721,7 +722,6 @@
         if (!isListening) {
           stateLabel.textContent = currentLang === 'uz' ? 'KUTISH REJIMIDA' : 'STANDBY MODE';
         }
-        // Automatically turn on mic if Suhbat rejimi is enabled or JARVIS asked a direct question
         if ((autoChatMode || autoListenAfter) && recognition && !isListening) {
           setTimeout(() => {
             if (!isSpeaking && !isListening) {
@@ -780,6 +780,92 @@
       document.body.removeChild(link);
     }
 
+    // Open a URL safely and detect if browser popup blocker prevented it
+    function openWebsiteSafely(url, siteLabel) {
+      const win = window.open(url, '_blank');
+      if (!win || win.closed || typeof win.closed === 'undefined') {
+        return addMessage(
+          currentLang === 'uz'
+            ? `${siteLabel} saytini ochishga urindim, lekin brauzer yangi oynani blokladi. Tepada manzil satridan Pop-up ruxsatini yoqib qo'ying, janob.`
+            : `I tried opening ${siteLabel}, but your browser blocked the pop-up. Please allow pop-ups in the address bar, sir.`,
+          'jarvis'
+        );
+      }
+      return addMessage(
+        currentLang === 'uz'
+          ? `${siteLabel} sayti ochildi, janob.`
+          : `Opening ${siteLabel}, sir.`,
+        'jarvis'
+      );
+    }
+
+    // Smart Website Resolver: matches domains, known sites, or "<site> saytini och"
+    function resolveWebsite(raw, cmd) {
+      // Do not hijack search commands or desktop apps
+      if (cmd.includes('qidir') || cmd.includes('izla') || cmd.includes('search')) return null;
+      if (cmd.includes('telegram') || cmd.includes('vs code') || cmd.includes('vscode') || cmd.includes('kalkulyator') || cmd.includes('calculator') || cmd.includes('sozlama') || cmd.includes('settings') || cmd.includes('spotify')) {
+        return null;
+      }
+
+      // 1. Direct URL or domain (e.g. kun.uz, google.com, oyinchoqweb.vercel.app)
+      const domainMatch = raw.match(/((?:https?:\/\/)?(?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z]{2,})+(?:\/[^\s]*)?)/);
+      if (domainMatch) {
+        let matched = domainMatch[1];
+        const fullUrl = matched.startsWith('http') ? matched : `https://${matched}`;
+        return { url: fullUrl, label: matched };
+      }
+
+      // 2. Known Uzbek & Global websites by name
+      const knownSites = [
+        { keys: ['youtube', 'yutub'], url: 'https://www.youtube.com', label: 'YouTube' },
+        { keys: ['github', 'gitxab'], url: 'https://github.com/fifaazimov-dot', label: 'GitHub' },
+        { keys: ['google', 'gugl'], url: 'https://www.google.com', label: 'Google' },
+        { keys: ['vercel', 'versel'], url: 'https://vercel.com', label: 'Vercel' },
+        { keys: ['instagram'], url: 'https://www.instagram.com', label: 'Instagram' },
+        { keys: ['chatgpt', 'gpt'], url: 'https://chatgpt.com', label: 'ChatGPT' },
+        { keys: ['gemini'], url: 'https://gemini.google.com', label: 'Gemini' },
+        { keys: ['uzum'], url: 'https://uzum.uz', label: 'Uzum Market' },
+        { keys: ['olx', 'oliks'], url: 'https://www.olx.uz', label: 'OLX.uz' },
+        { keys: ['kun uz', 'kunuz'], url: 'https://kun.uz', label: 'Kun.uz' },
+        { keys: ['daryo'], url: 'https://daryo.uz', label: 'Daryo.uz' },
+        { keys: ['yandex', 'yandeks'], url: 'https://yandex.uz', label: 'Yandex' },
+        { keys: ['tarjimon', 'translate'], url: 'https://translate.google.com', label: 'Google Translate' },
+        { keys: ['wikipedia', 'vikipediya'], url: 'https://uz.wikipedia.org', label: 'Wikipedia' },
+        { keys: ['netflix'], url: 'https://www.netflix.com', label: 'Netflix' },
+        { keys: ['kinopoisk'], url: 'https://www.kinopoisk.ru', label: 'Kinopoisk' },
+        { keys: ['tiktok', 'tik tok'], url: 'https://www.tiktok.com', label: 'TikTok' },
+        { keys: ['facebook', 'feysbuk'], url: 'https://www.facebook.com', label: 'Facebook' },
+        { keys: ['figma'], url: 'https://www.figma.com', label: 'Figma' },
+        { keys: ['canva'], url: 'https://www.canva.com', label: 'Canva' },
+        { keys: ['mygov', 'my gov'], url: 'https://my.gov.uz', label: 'My.gov.uz' },
+        { keys: ['oyinchoq', 'toys'], url: 'https://oyinchoqweb.vercel.app', label: 'OyinchoqWeb' },
+        { keys: ['gulweb', 'ibrohimflowers'], url: 'https://gulweb.vercel.app', label: 'IbrohimFlowers' }
+      ];
+
+      for (const site of knownSites) {
+        if (site.keys.some(k => cmd.includes(k))) {
+          return { url: site.url, label: site.label };
+        }
+      }
+
+      // 3. Explicit site open intent for any other brand/site name (e.g. "Amazon saytini och", "Pinterest ga kir", "open Reddit")
+      const hasOpenIntent = /(saytini|saytga|saytni|sayt|ga kir|ni och|ochib ber|och|open|launch|go to)/i.test(cmd);
+      if (hasOpenIntent) {
+        const cleanedName = cmd
+          .replace(/(saytini|saytga|saytni|sayt|ichiga|kirib|qoy|qo'y|kir|ochib ber|ni och|ga|ni|och|open|launch|go to|website|site|jarvis|janob|iltimos)/gi, ' ')
+          .replace(/[^a-z0-9-]/gi, ' ')
+          .trim();
+
+        // Only auto-construct .com if a single clean site word remains (e.g., "amazon", "reddit", "pinterest")
+        if (cleanedName && /^[a-z0-9-]{2,30}$/.test(cleanedName)) {
+          const formattedLabel = cleanedName.charAt(0).toUpperCase() + cleanedName.slice(1);
+          return { url: `https://www.${cleanedName}.com`, label: `${formattedLabel}.com` };
+        }
+      }
+
+      return null;
+    }
+
     // Helper: Detect Affirmative ("Ha") & Negative ("Yo'q")
     function isAffirmative(cmd) {
       const clean = cmd.replace(/[.,!?']/g, '').trim();
@@ -807,7 +893,7 @@
       addMessage(raw, 'user', false);
       const cmd = raw.toLowerCase().trim();
 
-      // 1. CHECK PENDING CONFIRMATION FIRST ("Ha" / "Yo'q" to JARVIS's previous question)
+      // 1. CHECK PENDING CONFIRMATION FIRST ("Ha" / "Yo'q")
       if (pendingAction) {
         if (isAffirmative(cmd)) {
           const action = pendingAction;
@@ -824,11 +910,11 @@
           }
 
           if (action.type === 'open_url') {
-            window.open(action.url, '_blank');
-            return addMessage(
-              currentLang === 'uz' ? action.replyUz : action.replyEn,
-              'jarvis'
-            );
+            if (action.url.endsWith('://')) {
+              launchTarget(action.url);
+              return addMessage(currentLang === 'uz' ? action.replyUz : action.replyEn, 'jarvis');
+            }
+            return openWebsiteSafely(action.url, action.label || action.url);
           }
         }
 
@@ -846,11 +932,10 @@
           );
         }
 
-        // If user said a completely new command instead of yes/no, clear pendingAction and continue below
         pendingAction = null;
       }
 
-      // 2. STANDALONE "HA" OR "YO'Q" (When no pendingAction, keep conversation flowing!)
+      // 2. STANDALONE "HA" OR "YO'Q"
       if (isAffirmative(cmd)) {
         if (conversationTopic === 'how_are_you') {
           conversationTopic = null;
@@ -866,9 +951,9 @@
         return addMessage(
           currentLang === 'uz'
             ? pickRandom([
-                "Eshitaman, janob Abdulbosit. Nima buyurasiz?",
-                "Tayyorman, janob. Qaysi ilovani ochay yoki nima haqida gaplashamiz?",
-                "Labbbay, janob? Buyrug'ingizni ayting."
+                "Eshitaman, janob Abdulbosit. Qaysi sayt yoki ilovani ochay?",
+                "Tayyorman, janob. Nima buyurasiz?",
+                "Labbay, janob? Buyrug'ingizni ayting."
               ])
             : "Yes, sir? How may I help?",
           'jarvis',
@@ -891,139 +976,7 @@
         );
       }
 
-      // 3. CONVERSATIONAL DIALOGUE (Suhbatlashish)
-      if (cmd.includes('qalaysan') || cmd.includes('ishlar qalay') || cmd.includes('nima gap') || cmd.includes('ahvol') || cmd.includes('how are you')) {
-        conversationTopic = 'how_are_you';
-        return addMessage(
-          currentLang === 'uz'
-            ? pickRandom([
-                "Rahmat, janob Abdulbosit! Barcha tizimlarim 100 foiz a'lo darajada ishlayapti. O'zingizning ishlaringiz va kayfiyatingiz qalay?",
-                "Men har doimgidek shay holatdaman, janob! O'zingiz qalaysiz, charchamayapsizmi?",
-                "Tizimlarim zo'r ishlayapti, janob. Sizda nima gaplar, bugun kun qanday o'tyapti?"
-              ])
-            : "Operating at peak efficiency, Mr. Abdulbosit! How are you doing today, sir?",
-          'jarvis',
-          true,
-          true
-        );
-      }
-
-      // Mood & Wellbeing replies
-      if (cmd.includes('yaxshi') || cmd.includes("zo'r") || cmd.includes('zor') || cmd.includes('ajoyib') || cmd.includes('super')) {
-        conversationTopic = 'coding';
-        return addMessage(
-          currentLang === 'uz'
-            ? "Buni eshitganimdan juda xursandman, janob! Bugun biror sayt yoki kod ustida ishlayapmizmi?"
-            : "Wonderful to hear, sir! Are we writing some code today?",
-          'jarvis',
-          true,
-          true
-        );
-      }
-
-      if (cmd.includes('charchadim') || cmd.includes('zerikdim') || cmd.includes("kayfiyat yo'q") || cmd.includes('bored') || cmd.includes('tired')) {
-        pendingAction = {
-          type: 'open_url',
-          url: 'https://www.youtube.com',
-          replyUz: "Yutubni ochdim, janob. Biroz dam oling!",
-          replyEn: "Opening YouTube for you, sir."
-        };
-        return addMessage(
-          currentLang === 'uz'
-            ? "Charchagan bo'lsangiz biroz tanaffus qiling, janob. Xohlasangiz Yutubni ochib beraymi?"
-            : "You deserve a short break, sir. Shall I open YouTube for you?",
-          'jarvis',
-          true,
-          true
-        );
-      }
-
-      // Identity & Capabilities
-      if (cmd.includes('sen kimsan') || cmd.includes('isming nima') || cmd.includes('kim yaratgan') || cmd.includes('who are you')) {
-        return addMessage(
-          currentLang === 'uz'
-            ? "Men JARVISman — janob Abdulbosit tomonidan yaratilgan shaxsiy sun'iy intellekt yordamchisi. Siz bilan suhbatlashish, ilovalarni ochish va ma'lumot topish uchun tayyorman."
-            : "I am JARVIS, your personal artificial intelligence assistant built by Mr. Abdulbosit.",
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('men kimman') || cmd.includes('ismim nima') || cmd.includes('who am i')) {
-        return addMessage(
-          currentLang === 'uz'
-            ? "Siz janob Abdulbositsiz — mening yaratuvchim va dasturchi."
-            : "You are Mr. Abdulbosit, my creator.",
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('nima qila olasan') || cmd.includes('yordam') || cmd.includes('what can you do')) {
-        return addMessage(
-          currentLang === 'uz'
-            ? "Men Telegram, VS Code, Yutub, Gitxab va kalkulyator kabi ilovalarni ochaman, misollarni hisoblayman, eslatma saqlayman va siz bilan suhbatlasha olaman."
-            : "I can launch your apps, search the web, calculate math, save notes, and chat with you, sir.",
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('rahmat') || cmd.includes('raxmat') || cmd.includes('malades') || cmd.includes("gap yo'q") || cmd.includes('thank')) {
-        return addMessage(
-          currentLang === 'uz'
-            ? pickRandom([
-                "Arzimaydi, janob Abdulbosit! Har doim xizmatingizdaman.",
-                "Sog' bo'ling, janob! Yana biror yordam kerak bo'lsa bemalol ayting.",
-                "Doim tayyorman, janob!"
-              ])
-            : "You're very welcome, sir. Always at your service.",
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('futbol') || cmd.includes('messi') || cmd.includes('ronaldo') || cmd.includes('barsa') || cmd.includes('yamal')) {
-        return addMessage(
-          currentLang === 'uz'
-            ? "Futbol haqida gap ketganda Messi va Lamine Yamalning o'yinlari haqiqiy san'at, janob! Yaqin orada o'yin ko'ramizmi?"
-            : "Football is always exciting, sir. Watching any matches soon?",
-          'jarvis',
-          true,
-          true
-        );
-      }
-
-      if (cmd.includes('kod') || cmd.includes('react') || cmd.includes('dastur') || cmd.includes('sayt')) {
-        pendingAction = {
-          type: 'open_url',
-          url: 'vscode://',
-          replyUz: "VS Code ishga tushirildi, janob. Omad!",
-          replyEn: "Launching Visual Studio Code, sir."
-        };
-        return addMessage(
-          currentLang === 'uz'
-            ? "Yangi loyiha boshlayapmizmi, janob? Visual Studio Code ni ochib beraymi?"
-            : "Starting a new project, sir? Shall I open Visual Studio Code?",
-          'jarvis',
-          true,
-          true
-        );
-      }
-
-      // Greetings
-      if (cmd.includes('salom') || cmd.includes('assalom') || cmd.includes('hello') || cmd.includes('hi')) {
-        return addMessage(
-          currentLang === 'uz'
-            ? pickRandom([
-                "Va alaykum assalom, janob Abdulbosit! Xizmatingizga tayyorman, nima qilamiz?",
-                "Salom, janob! Bugun qanday rejalaringiz bor?",
-                "Salom, janob Abdulbosit! Qaysi ilovani ochay yoki suhbatlashamizmi?"
-              ])
-            : "Greetings, Mr. Abdulbosit. How may I assist you today?",
-          'jarvis',
-          true,
-          true
-        );
-      }
-
-      // 4. DESKTOP APPS VIA URI PROTOCOL
+      // 3. DESKTOP APPS VIA URI PROTOCOL
       if (cmd.includes('telegram')) {
         launchTarget('tg://');
         return addMessage(
@@ -1064,57 +1017,7 @@
         );
       }
 
-      // 5. WEB APPLICATIONS
-      if (cmd.includes('youtube') && !cmd.includes('qidir') && !cmd.includes('search')) {
-        window.open('https://www.youtube.com', '_blank');
-        return addMessage(
-          currentLang === 'uz' ? 'YouTube ochildi, janob.' : 'Opening YouTube.',
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('github')) {
-        window.open('https://github.com/fifaazimov-dot', '_blank');
-        return addMessage(
-          currentLang === 'uz' ? 'GitHub profilingiz ochildi.' : 'Opening your GitHub profile.',
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('instagram')) {
-        window.open('https://www.instagram.com', '_blank');
-        return addMessage(
-          currentLang === 'uz' ? 'Instagram ochildi.' : 'Opening Instagram.',
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('chatgpt') || cmd.includes('gpt')) {
-        window.open('https://chatgpt.com', '_blank');
-        return addMessage(
-          currentLang === 'uz' ? 'ChatGPT ishga tushirildi.' : 'Opening ChatGPT.',
-          'jarvis'
-        );
-      }
-
-      // 6. TIME & DATE
-      if (cmd.includes('soat') || cmd.includes('vaqt') || cmd.includes('time')) {
-        const time = new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
-        return addMessage(
-          currentLang === 'uz' ? `Hozir soat ${time}, janob.` : `It is ${time}, sir.`,
-          'jarvis'
-        );
-      }
-
-      if (cmd.includes('sana') || cmd.includes('kun') || cmd.includes('date')) {
-        const date = new Date().toLocaleDateString('uz-UZ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-        return addMessage(
-          currentLang === 'uz' ? `Bugun ${date}.` : `Today is ${date}.`,
-          'jarvis'
-        );
-      }
-
-      // 7. DIRECT SEARCH
+      // 4. DIRECT SEARCH
       if (cmd.includes('qidir') || cmd.includes('izla') || cmd.includes('search')) {
         const query = raw.replace(/google dan|google'dan|youtube dan|qidir|izla|search/gi, '').trim();
         if (cmd.includes('youtube')) {
@@ -1127,6 +1030,149 @@
         window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank');
         return addMessage(
           currentLang === 'uz' ? `Google'dan ${query} qidirilmoqda.` : `Searching Google for ${query}.`,
+          'jarvis'
+        );
+      }
+
+      // 5. OPEN ANY WEBSITE DIRECTLY
+      const targetSite = resolveWebsite(raw, cmd);
+      if (targetSite) {
+        return openWebsiteSafely(targetSite.url, targetSite.label);
+      }
+
+      // 6. CONVERSATIONAL DIALOGUE
+      if (cmd.includes('qalaysan') || cmd.includes('ishlar qalay') || cmd.includes('nima gap') || cmd.includes('ahvol') || cmd.includes('how are you')) {
+        conversationTopic = 'how_are_you';
+        return addMessage(
+          currentLang === 'uz'
+            ? pickRandom([
+                "Rahmat, janob Abdulbosit! Barcha tizimlarim 100 foiz a'lo darajada ishlayapti. O'zingizning ishlaringiz va kayfiyatingiz qalay?",
+                "Men har doimgidek shay holatdaman, janob! O'zingiz qalaysiz, charchamayapsizmi?",
+                "Tizimlarim zo'r ishlayapti, janob. Sizda nima gaplar, bugun kun qanday o'tyapti?"
+              ])
+            : "Operating at peak efficiency, Mr. Abdulbosit! How are you doing today, sir?",
+          'jarvis',
+          true,
+          true
+        );
+      }
+
+      if (cmd.includes('yaxshi') || cmd.includes("zo'r") || cmd.includes('zor') || cmd.includes('ajoyib') || cmd.includes('super')) {
+        conversationTopic = 'coding';
+        return addMessage(
+          currentLang === 'uz'
+            ? "Buni eshitganimdan juda xursandman, janob! Bugun biror sayt yoki kod ustida ishlayapmizmi?"
+            : "Wonderful to hear, sir! Are we writing some code today?",
+          'jarvis',
+          true,
+          true
+        );
+      }
+
+      if (cmd.includes('charchadim') || cmd.includes('zerikdim') || cmd.includes("kayfiyat yo'q") || cmd.includes('bored') || cmd.includes('tired')) {
+        pendingAction = {
+          type: 'open_url',
+          url: 'https://www.youtube.com',
+          label: 'YouTube'
+        };
+        return addMessage(
+          currentLang === 'uz'
+            ? "Charchagan bo'lsangiz biroz tanaffus qiling, janob. Xohlasangiz YouTube saytini ochib beraymi?"
+            : "You deserve a short break, sir. Shall I open YouTube for you?",
+          'jarvis',
+          true,
+          true
+        );
+      }
+
+      if (cmd.includes('sen kimsan') || cmd.includes('isming nima') || cmd.includes('kim yaratgan') || cmd.includes('who are you')) {
+        return addMessage(
+          currentLang === 'uz'
+            ? "Men JARVISman — janob Abdulbosit tomonidan yaratilgan shaxsiy sun'iy intellekt yordamchisi. Siz aytgan istalgan sayt va ilovaga kirib, siz bilan suhbatlasha olaman."
+            : "I am JARVIS, your personal artificial intelligence assistant built by Mr. Abdulbosit.",
+          'jarvis'
+        );
+      }
+
+      if (cmd.includes('men kimman') || cmd.includes('ismim nima') || cmd.includes('who am i')) {
+        return addMessage(
+          currentLang === 'uz'
+            ? "Siz janob Abdulbositsiz — mening yaratuvchim va dasturchi."
+            : "You are Mr. Abdulbosit, my creator.",
+          'jarvis'
+        );
+      }
+
+      if (cmd.includes('rahmat') || cmd.includes('raxmat') || cmd.includes('malades') || cmd.includes("gap yo'q") || cmd.includes('thank')) {
+        return addMessage(
+          currentLang === 'uz'
+            ? pickRandom([
+                "Arzimaydi, janob Abdulbosit! Har doim xizmatingizdaman.",
+                "Sog' bo'ling, janob! Yana biror yordam kerak bo'lsa bemalol ayting.",
+                "Doim tayyorman, janob!"
+              ])
+            : "You're very welcome, sir. Always at your service.",
+          'jarvis'
+        );
+      }
+
+      if (cmd.includes('futbol') || cmd.includes('messi') || cmd.includes('ronaldo') || cmd.includes('barsa') || cmd.includes('yamal')) {
+        return addMessage(
+          currentLang === 'uz'
+            ? "Futbol haqida gap ketganda Messi va Lamine Yamalning o'yinlari haqiqiy san'at, janob! Yaqin orada o'yin ko'ramizmi?"
+            : "Football is always exciting, sir. Watching any matches soon?",
+          'jarvis',
+          true,
+          true
+        );
+      }
+
+      if (cmd.includes('kod') || cmd.includes('react') || cmd.includes('dastur')) {
+        pendingAction = {
+          type: 'open_url',
+          url: 'vscode://',
+          replyUz: "VS Code ishga tushirildi, janob. Omad!",
+          replyEn: "Launching Visual Studio Code, sir."
+        };
+        return addMessage(
+          currentLang === 'uz'
+            ? "Yangi loyiha boshlayapmizmi, janob? Visual Studio Code ni ochib beraymi?"
+            : "Starting a new project, sir? Shall I open Visual Studio Code?",
+          'jarvis',
+          true,
+          true
+        );
+      }
+
+      // Greetings
+      if (cmd.includes('salom') || cmd.includes('assalom') || cmd.includes('hello') || cmd.includes('hi')) {
+        return addMessage(
+          currentLang === 'uz'
+            ? pickRandom([
+                "Va alaykum assalom, janob Abdulbosit! Qaysi saytga kiramiz yoki nima qilamiz?",
+                "Salom, janob! Bugun qanday rejalaringiz bor?",
+                "Salom, janob Abdulbosit! Qaysi sayt yoki ilovani ochay?"
+              ])
+            : "Greetings, Mr. Abdulbosit. How may I assist you today?",
+          'jarvis',
+          true,
+          true
+        );
+      }
+
+      // 7. TIME & DATE
+      if (cmd.includes('soat') || cmd.includes('vaqt') || cmd.includes('time')) {
+        const time = new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+        return addMessage(
+          currentLang === 'uz' ? `Hozir soat ${time}, janob.` : `It is ${time}, sir.`,
+          'jarvis'
+        );
+      }
+
+      if (cmd.includes('sana') || cmd.includes('kun') || cmd.includes('date')) {
+        const date = new Date().toLocaleDateString('uz-UZ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        return addMessage(
+          currentLang === 'uz' ? `Bugun ${date}.` : `Today is ${date}.`,
           'jarvis'
         );
       }
@@ -1175,7 +1221,7 @@
           : `Would you like me to search Google for "${raw}"?`,
         'jarvis',
         true,
-        true // Auto-listen for "Ha" or "Yo'q" right after asking!
+        true
       );
     }
 
@@ -1269,7 +1315,7 @@
     }
 
     renderNotes();
-    addMessage("Xayrli kun, janob Abdulbosit. Tizimlar tayyor, qaysi ilovani ochay yoki suhbatlashamizmi?", 'jarvis', false);
+    addMessage("Xayrli kun, janob Abdulbosit. Tizimlar tayyor, qaysi saytga kiramiz?", 'jarvis', false);
   </script>
 </body>
 </html>
